@@ -1,0 +1,1 @@
+eng.traineddata: Tesseract OCR trained data (Apache-2.0), packaged as @tesseract.js-data/eng@1.0.0 (MIT).

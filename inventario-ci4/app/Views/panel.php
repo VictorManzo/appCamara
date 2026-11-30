@@ -63,6 +63,11 @@
       <label class="btn ghost block" for="galIn">Elegir foto de la galería</label>
       <input id="galIn" type="file" accept="image/*" hidden>
       <button class="btn text" id="sinFoto" type="button">Agregar sin foto</button>
+      <div class="linkbox">
+        <b>¿Ya tienes el producto en el inventario?</b>
+        <span class="lead" style="font-size:14px">Tómale foto: la app lo reconoce por la foto o por el texto del blister, y luego escaneas su código de barras para guardarlo.</span>
+        <button class="btn primary block" id="regCodigo" type="button">Registrar código de barras</button>
+      </div>
     </div>
 
     <form id="addForm" class="view" hidden autocomplete="off">
@@ -157,6 +162,6 @@ window.PETUS = <?= json_encode([
     'aviso'    => $aviso,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 </script>
-<script src="<?= base_url('assets/panel.js') ?>?v=7"></script>
+<script src="<?= base_url('assets/panel.js') ?>?v=8"></script>
 </body>
 </html>

@@ -24,6 +24,10 @@ Pensada para **https://bixosdement.com/inventario-hotwheels/**.
 - **Código de barras**: con la cámara del celular (lector del navegador o ZXing incluido en
   `public/assets/vendor`, licencia Apache 2.0) o con un lector USB/Bluetooth. Al agregar, si el
   código ya existe rellena los datos; al vender, escanear → confirmar → agregar, en cadena.
+- **Leer el blister (OCR gratuito)**: Tesseract.js corre en el navegador (archivos en
+  `public/assets/vendor/tesseract`, licencias Apache 2.0/MIT; la foto no sale del sitio).
+  Sugiere el nombre de productos nuevos y reconoce productos existentes para
+  **Registrar código de barras** (foto → elegir producto → escanear código).
 - **Vista previa**: tocar la foto abre la imagen en grande (catálogo y panel).
 - **Usuarios**: tú eres administrador; los vendedores (Jonathan, María Guadalupe) entran con
   su usuario y contraseña y solo ven Vender y el Catálogo.

@@ -499,6 +499,7 @@ async function buscarPorFoto(n){
   n.parecidos = cands; n.fotoMatch = null; n.matchPor = cands.length ? "foto" : null;
   if(cands.length && !n.rechazados.includes(cands[0].p.id) && !F("fNombre").value.trim()) rellenarDesde(n, cands[0].p);
   renderNotices();
+  if(!n.fotoMatch && !F("fNombre").value.trim()) leerNombreNuevo(n);
 }
 function rellenarDesde(n, p){
   n.fotoMatch = p.id;
@@ -566,6 +567,15 @@ function renderNotices(){
     const libres = n.parecidos.filter(x => !n.rechazados.includes(x.p.id));
     if(libres.length) out.push(`<div class="notice warn"><h3>${n.matchPor === "codigo" ? "Ese código lo tienen varios productos. ¿Es alguno de estos?" : "¿Es alguno de estos?"}</h3>${libres.map(x => `<button type="button" class="match" data-fm="${x.p.id}" style="border:0;width:100%;cursor:pointer;text-align:left">${thumb(x.p)}<div><b>${esc(x.p.nombre)}</b><small>${meta(x.p) || ""}</small></div></button>`).join("")}</div>`);
   }
+  if(n.ocr && !n.fotoMatch){
+    if(n.ocr.estado === "leyendo") out.push('<div class="reading"><span class="spin"></span> Leyendo el texto del blister…</div>');
+    else if(n.ocr.estado === "listo" && !F("fNombre").value.trim()){
+      const cs = n.ocr.cands.filter(x => !n.rechazados.includes(x.p.id));
+      if(cs.length) out.push(`<div class="notice warn"><h3>Por el texto, ¿es alguno de estos?</h3>${cs.map(x => `<button type="button" class="match" data-fm="${x.p.id}" style="border:0;width:100%;cursor:pointer;text-align:left">${thumb(x.p)}<div><b>${esc(x.p.nombre)}</b><small>${meta(x.p) || ""}</small></div></button>`).join("")}</div>`);
+      if(n.ocr.lineas.length) out.push(`<div class="notice warn"><h3>Texto que leí</h3><p>Toca el que sea el nombre para usarlo:</p><div class="chips">${n.ocr.lineas.map((l, i) => `<button type="button" class="chip" data-ocr="${i}">${esc(l)}</button>`).join("")}</div></div>`);
+      if(!cs.length && !n.ocr.lineas.length) out.push('<p class="lead" style="font-size:14px">No pude leer el nombre en la foto; escríbelo a mano.</p>');
+    }
+  }
   const d = n.dupId && byId(n.dupId);
   if(d && n.dupDecision !== "distinto"){
     out.push(`<div class="notice dup"><h3>Parece repetido</h3><p>Ya tienes un producto con el mismo nombre${F("fNumero").value.trim() ? " y número" : ""}:</p>
@@ -577,6 +587,7 @@ function renderNotices(){
   }
   F("addNotices").innerHTML = out.join("");
   if(F("fmNo")) F("fmNo").onclick = () => deshacerRelleno(n);
+  $$("[data-ocr]", F("addNotices")).forEach(b => b.onclick = () => { F("fNombre").value = n.ocr.lineas[Number(b.dataset.ocr)]; checkLocalDup(); });
   $$("[data-fm]", F("addNotices")).forEach(b => b.onclick = () => rellenarDesde(n, byId(b.dataset.fm)));
   if(F("dupSame")) F("dupSame").onclick = () => sumarExistente(n.dupId);
   if(F("dupDiff")) F("dupDiff").onclick = () => { n.dupDecision = "distinto"; renderNotices(); };
@@ -970,6 +981,141 @@ function revisarCodigoNuevo(){
 F("fScan").onclick = async () => { const c = await abrirEscaner("Escanea el código del producto"); if(c){ F("fCodigo").value = c; revisarCodigoNuevo(); } };
 F("fCodigo").addEventListener("change", revisarCodigoNuevo);
 F("fCodigo").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); revisarCodigoNuevo(); F("fNombre").focus(); } });
+
+/* ---------- leer el texto del blister (OCR gratuito, en el navegador) ----------
+   Tesseract.js corre dentro del celular: la foto no se envía a ningún servicio.
+   Archivos en assets/vendor/tesseract (se descargan una sola vez, ~11 MB). */
+let ocrWorker = null;
+async function motorOCR(){
+  if(ocrWorker) return ocrWorker;
+  if(!window.Tesseract){
+    await new Promise((ok, ko) => { const t = document.createElement("script"); t.src = P.base + "assets/vendor/tesseract/tesseract.min.js"; t.onload = ok; t.onerror = ko; document.head.appendChild(t); });
+  }
+  const v = P.base + "assets/vendor/tesseract/";
+  ocrWorker = await window.Tesseract.createWorker("eng", 1, { workerPath: v + "worker.min.js", corePath: v + "core", langPath: v + "lang" });
+  await ocrWorker.setParameters({ tessedit_pageseg_mode: "11" });   // texto disperso, como en un blister
+  return ocrWorker;
+}
+// gris + contraste + tamaño suficiente: ayuda a leer letras pequeñas
+async function prepararParaOCR(blob){
+  const img = await decode(blob);
+  const k = Math.min(2, Math.max(1, 1600 / Math.max(img.width, img.height)));
+  const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  let min = 255, max = 0;
+  for(let i = 0; i < px.length; i += 4){ const y = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2]; px[i] = y; if(y < min) min = y; if(y > max) max = y; }
+  const r = Math.max(1, max - min);
+  for(let i = 0; i < px.length; i += 4){ const y = (px[i] - min) * 255 / r; px[i] = px[i+1] = px[i+2] = y; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+async function leerTexto(blob){
+  const w = await motorOCR();
+  const { data } = await w.recognize(await prepararParaOCR(blob));
+  return data.text || "";
+}
+function lev(a, b){
+  if(Math.abs(a.length - b.length) > 2) return 9;
+  const m = Array.from({length: a.length + 1}, (_, i) => [i]);
+  for(let j = 1; j <= b.length; j++) m[0][j] = j;
+  for(let i = 1; i <= a.length; i++) for(let j = 1; j <= b.length; j++)
+    m[i][j] = Math.min(m[i-1][j] + 1, m[i][j-1] + 1, m[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return m[a.length][b.length];
+}
+// compara el texto leído con los nombres del inventario (tolera letras mal leídas)
+function coincidenciasOCR(texto, lista){
+  const palabras = norm(texto).split(" ").filter(w => w.length >= 3);
+  if(!palabras.length) return [];
+  const nums = (texto.match(/\b\d{1,3}\s*\/\s*\d{2,3}\b/g) || []).map(x => x.replace(/\s/g, ""));
+  const tiene = t => palabras.some(w => w === t || (t.length >= 5 && lev(w, t) <= 1) || (t.length >= 8 && lev(w, t) <= 2));
+  return lista.map(p => {
+    const toks = norm(p.nombre).split(" ").filter(t => t.length >= 3 && !["the","and","con","del","las","los"].includes(t));
+    if(!toks.length) return null;
+    let s = toks.filter(tiene).length / toks.length;
+    if(p.numero && nums.includes(String(p.numero).replace(/\s/g, ""))) s += 0.6;
+    return s >= 0.5 ? { p, s } : null;
+  }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, 4);
+}
+// renglones que parecen nombre (para productos nuevos)
+function lineasNombre(texto){
+  const vistos = new Set();
+  return texto.split(/\n+/).map(l => l.replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ'&:\-\/ ().]/g, " ").replace(/\s+/g, " ").trim())
+    .filter(l => l.length >= 4 && l.length <= 40 && (l.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g) || []).length >= 3)
+    .filter(l => !/hot\s*wheels|mattel|warning|advertencia|choking|ages|edad|made in|hecho en|www\.|\.com/i.test(l))
+    .filter(l => { const k = norm(l); if(vistos.has(k)) return false; vistos.add(k); return true; })
+    .slice(0, 6);
+}
+async function leerNombreNuevo(n){
+  if(!n || !n.blob) return;
+  n.ocr = { estado: "leyendo", lineas: [], cands: [] }; renderNotices();
+  try{
+    const t = await leerTexto(n.blob);
+    if(S.nuevo !== n) return;
+    n.ocr = { estado: "listo", texto: t, lineas: lineasNombre(t), cands: coincidenciasOCR(t, S.productos) };
+  }catch(_){ if(S.nuevo === n) n.ocr = { estado: "error", lineas: [], cands: [] }; }
+  if(S.nuevo === n) renderNotices();
+}
+
+/* ---------- Registrar código de barras a un producto existente ----------
+   Foto → se reconoce por huella y por texto → eliges el producto → escaneas el código. */
+function abrirRegistroCodigo(){
+  const panel = openSheet(`<h2>Registrar código de barras</h2>
+    <p class="lead">1. Toma foto del producto. 2. Elige cuál es. 3. Escanea su código.</p>
+    <label class="btn primary block" for="rcFoto">Tomar foto del producto</label><input id="rcFoto" type="file" accept="image/*" capture="environment" hidden>
+    <div class="search"><input id="rcQ" class="inp" type="search" placeholder="O búscalo por nombre" autocomplete="off"></div>
+    <div id="rcEstado"></div>
+    <div id="rcLista" class="list"></div>
+    <button class="btn text" id="rcCerrar" type="button">Cerrar</button>`);
+  const pintar = (cands, titulo) => {
+    F("rcLista").innerHTML = (titulo ? `<p class="lead" style="font-size:14px">${titulo}</p>` : "") + cands.map(p => `
+      <button class="item" type="button" data-rc="${p.id}">${thumb(p)}<div class="info"><div class="name">${esc(p.nombre || "Sin nombre")}</div><div class="meta">${meta(p) || "&nbsp;"}${p.codigo ? ` · código ${esc(p.codigo)}` : " · <b>sin código</b>"}</div></div></button>`).join("");
+  };
+  F("rcCerrar").onclick = closeSheet;
+  F("rcQ").addEventListener("input", () => { const q = F("rcQ").value.trim(); pintar(q ? search(q).slice(0, 12) : [], ""); });
+  F("rcLista").addEventListener("click", e => { const it = e.target.closest("[data-rc]"); if(it) registrarCodigoEn(byId(it.dataset.rc)); });
+  F("rcFoto").onchange = async e => {
+    const f = e.target.files && e.target.files[0]; if(!f) return;
+    F("rcLista").innerHTML = "";
+    F("rcEstado").innerHTML = '<div class="reading"><span class="spin"></span> Reconociendo el producto…</div>';
+    try{
+      const b = await compress(f);
+      // 1) huella de la foto
+      const h = await huellaDe(b);
+      const porFoto = S.productos.filter(p => p.huella && p.huella.length === 16).map(p => ({ p, d: distancia(h, p.huella) })).filter(x => x.d <= PARECIDO).sort((a, c) => a.d - c.d).map(x => x.p);
+      if(porFoto.length) pintar(porFoto.slice(0, 4), "Por la foto se parece a:");
+      F("rcEstado").innerHTML = '<div class="reading"><span class="spin"></span> Leyendo el texto del blister…</div>';
+      // 2) texto del blister
+      const t = await leerTexto(b);
+      const porTexto = coincidenciasOCR(t, S.productos).map(x => x.p).filter(p => !porFoto.includes(p));
+      const todos = porFoto.slice(0, 4).concat(porTexto);
+      const lineas = lineasNombre(t);
+      F("rcEstado").innerHTML = lineas.length ? `<p class="lead" style="font-size:13px">Texto leído: ${lineas.map(esc).join(" · ")}</p>` : "";
+      if(todos.length) pintar(todos, "Toca el producto correcto:");
+      else { F("rcLista").innerHTML = '<p class="lead">No lo reconocí. Búscalo por nombre arriba.</p>'; if(lineas[0]){ F("rcQ").value = lineas[0]; F("rcQ").dispatchEvent(new Event("input")); } }
+    }catch(_){
+      F("rcEstado").innerHTML = '<p class="lead">No pude leer la foto. Búscalo por nombre.</p>';
+    }
+  };
+}
+async function registrarCodigoEn(p){
+  if(!p) return;
+  if(p.codigo && !ADMIN){ toast("Ese producto ya tiene código. Solo el administrador puede cambiarlo."); return; }
+  const c = await abrirEscaner("Escanea el código de " + (p.nombre || "este producto"));
+  if(!c){ abrirRegistroCodigo(); return; }
+  const otros = porCodigo(c).filter(x => x.id !== p.id);
+  try{
+    reemplazar(await api("api/productos/" + p.id + "/codigo", { json: { codigo: c } }));
+    openSheet(`<h2>Código guardado</h2>
+      <div class="match">${thumb(p)}<div><b>${esc(p.nombre)}</b><small>Código ${esc(c)}</small></div></div>
+      ${otros.length ? `<div class="notice warn"><p>Ese mismo código también lo tiene: ${otros.map(x => esc(x.nombre)).join(", ")}. Al escanearlo te preguntará cuál es.</p></div>` : ""}
+      <button class="btn primary block" id="rcOtro" type="button">Registrar otro</button>
+      <button class="btn text" id="rcFin" type="button">Terminar</button>`);
+    F("rcOtro").onclick = abrirRegistroCodigo;
+    F("rcFin").onclick = closeSheet;
+  }catch(e){ toast(errMsg(e)); }
+}
+F("regCodigo").onclick = abrirRegistroCodigo;
 
 /* ---------- vista previa de fotos ---------- */
 function verFoto(url, nombre){
