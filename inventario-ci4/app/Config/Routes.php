@@ -9,6 +9,7 @@ $routes->setAutoRoute(false);
 $routes->get('/', 'Auth::inicio');
 $routes->get('catalogo', 'Catalogo::index');
 $routes->post('pedido', 'Pedidos::crear');
+$routes->get('csrf', static fn () => service('response')->setHeader('Cache-Control', 'no-store')->setJSON(['token' => csrf_hash()]));
 $routes->get('aviso-de-privacidad', 'Catalogo::aviso');
 $routes->get('entrar', 'Auth::entrar');
 $routes->post('entrar', 'Auth::procesarEntrada');

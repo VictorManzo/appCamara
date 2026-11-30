@@ -305,11 +305,24 @@ $json = json_encode(['productos' => $datos, 'contacto' => $contacto, 'fecha' => 
     panel.querySelector('#cNo').onclick = abrirPedido;
     panel.querySelector('#cSi').onclick = function(){
       var btn = this; btn.disabled = true; btn.textContent = 'Enviando…';
+      var enviarPedido = function(reintento){
       var h = { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }; h[CSRF_H] = CSRF_T;
-      fetch(BASE + 'pedido', { method: 'POST', credentials: 'same-origin', headers: h, body: JSON.stringify({
+      return fetch(BASE + 'pedido', { method: 'POST', credentials: 'same-origin', headers: h, body: JSON.stringify({
         cliente: datosCliente.nombre, telefono: datosCliente.tel, nota: nota, sitio_web: sitio, acepta_aviso: !!datosCliente.aviso,
         items: Object.keys(carrito).map(function(id){ return { id: Number(id), cantidad: carrito[id] }; }) }) })
-      .then(function(res){ return res.json().then(function(j){ if(!res.ok) throw j; return j; }); })
+      .then(function(res){
+        // 403 sin JSON = permiso de seguridad vencido (página abierta mucho tiempo): se renueva y se reintenta
+        if(res.status === 403 && !reintento){
+          return res.text().then(function(t){
+            if(/wordfence/i.test(t)) throw { error: 'El sitio bloqueó el envío por seguridad. Intenta de nuevo o contáctanos por WhatsApp.' };
+            return fetch(BASE + 'csrf', { credentials: 'same-origin', cache: 'no-store' }).then(function(r){ return r.json(); })
+              .then(function(j){ CSRF_T = j.token; return enviarPedido(true); });
+          });
+        }
+        return res.json().then(function(j){ if(!res.ok) throw j; return j; });
+      });
+      };
+      enviarPedido(false)
       .then(function(j){
         carrito = {}; guardar(); pintarBarra(); render();
         var panel2 = abrirHoja('<h3>¡Pedido enviado!</h3><p>Tu número de pedido es</p><p class="monto">' + esc(j.codigo) + '</p>' +

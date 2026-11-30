@@ -14,7 +14,11 @@ const PAGE = 36;
 
 /* ---------- API ---------- */
 const CSRF_H = document.querySelector('meta[name="csrf-header"]').content;
-const CSRF_T = document.querySelector('meta[name="csrf-token"]').content;
+let CSRF_T = document.querySelector('meta[name="csrf-token"]').content;
+async function renovarToken(){
+  try{ const r = await fetch(P.base + "csrf", { credentials: "same-origin", cache: "no-store" }); const j = await r.json(); if(j && j.token){ CSRF_T = j.token; return true; } }catch(_){}
+  return false;
+}
 async function api(ruta, opts){
   opts = opts || {};
   const init = { method: opts.method || (opts.body || opts.json ? "POST" : "GET"), headers: { "X-Requested-With": "XMLHttpRequest" }, credentials: "same-origin" };
@@ -24,8 +28,17 @@ async function api(ruta, opts){
   let r;
   try{ r = await fetch(P.base + ruta, init); }catch(_){ throw { error: "Sin conexión. Revisa tu internet." }; }
   if(r.status === 401){ location.href = P.base + "entrar"; throw { error: "Tu sesión terminó." }; }
-  let data = null; try{ data = await r.json(); }catch(_){}
-  if(!r.ok) throw (data && data.error) ? data : { error: "Error del servidor (" + r.status + ")." };
+  const texto = await r.text();
+  let data = null; try{ data = JSON.parse(texto); }catch(_){}
+  // 403 sin JSON = permiso de seguridad (CSRF) vencido: se renueva y se reintenta una vez
+  if(r.status === 403 && !(data && data.error) && !opts._reintento && init.method !== "GET"){
+    if(/wordfence/i.test(texto)) throw { error: "El firewall Wordfence de tu sitio bloqueó la acción. Revisa Wordfence › Firewall (ver INSTALAR.md)." };
+    if(await renovarToken()) return api(ruta, Object.assign({}, opts, { _reintento: true }));
+  }
+  if(!r.ok){
+    if(/wordfence/i.test(texto)) throw { error: "El firewall Wordfence de tu sitio bloqueó la acción. Revisa Wordfence › Firewall (ver INSTALAR.md)." };
+    throw (data && data.error) ? data : { error: r.status === 403 ? "El servidor rechazó la acción (403). Recarga la página e intenta de nuevo." : "Error del servidor (" + r.status + ")." };
+  }
   return data;
 }
 
