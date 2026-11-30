@@ -131,10 +131,37 @@ class Productos extends BaseController
             'dueno'         => $r->getPost('dueno') === 'L' ? 'L' : 'V',
             'notas'         => mb_substr(trim(strip_tags((string) $r->getPost('notas'))), 0, 2000),
         ];
+        if ($r->getPost('codigo') !== null) {
+            $out['codigo'] = self::limpiarCodigo((string) $r->getPost('codigo')) ?: null;
+        }
         if ($r->getPost('esHotWheels') !== null) {
             $out['es_hot_wheels'] = $r->getPost('esHotWheels') === '0' ? 0 : 1;
         }
         return $out;
+    }
+
+    public static function limpiarCodigo(string $c): string
+    {
+        return substr(preg_replace('/[^0-9A-Za-z\-]/', '', $c), 0, 64);
+    }
+
+    /**
+     * Guarda el código de barras escaneado en un producto que aún no tiene (lo pueden hacer
+     * también los vendedores al vender, para ir registrando los códigos poco a poco).
+     */
+    public function asignarCodigo(int $id)
+    {
+        $m = new ProductoModel();
+        $p = $m->find($id);
+        $codigo = self::limpiarCodigo((string) ($this->request->getJSON(true)['codigo'] ?? ''));
+        if (! $p || $codigo === '') {
+            return $this->response->setStatusCode(422)->setJSON(['error' => 'No se pudo guardar el código.']);
+        }
+        if (! empty($p['codigo']) && session()->get('rol') !== 'admin') {
+            return $this->response->setStatusCode(409)->setJSON(['error' => 'Ese producto ya tiene código; solo el administrador puede cambiarlo.']);
+        }
+        $m->update($id, ['codigo' => $codigo]);
+        return $this->response->setJSON(ProductoModel::aJson($m->find($id), session()->get('rol') === 'admin'));
     }
 
     private function precio($v): ?float

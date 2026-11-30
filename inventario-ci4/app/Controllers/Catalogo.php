@@ -18,7 +18,7 @@ class Catalogo extends BaseController
                 ->orderBy('created_at', 'DESC')->findAll();
             foreach ($filas as $f) {
                 $p = ProductoModel::aJson($f, false);
-                unset($p['dueno'], $p['huella']);
+                unset($p['dueno'], $p['huella'], $p['codigo']);
                 $productos[] = $p;
             }
             $contacto = (new AjusteModel())->leer('contacto');

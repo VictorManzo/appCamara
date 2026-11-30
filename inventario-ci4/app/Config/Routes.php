@@ -28,6 +28,7 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function ($
     $r->post('productos', 'Productos::crear', ['filter' => 'auth']);
     $r->post('productos/(:num)', 'Productos::actualizar/$1', ['filter' => 'auth:admin']);
     $r->post('productos/(:num)/sumar', 'Productos::sumar/$1', ['filter' => 'auth']);
+    $r->post('productos/(:num)/codigo', 'Productos::asignarCodigo/$1', ['filter' => 'auth']);
     $r->post('productos/(:num)/eliminar', 'Productos::eliminar/$1', ['filter' => 'auth:admin']);
 
     $r->get('ventas', 'Ventas::index', ['filter' => 'auth']);

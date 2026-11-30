@@ -85,7 +85,8 @@ class Pedidos extends BaseController
     public function lista()
     {
         Esquema::asegurar();
-        $filas = db_connect()->table('pedidos')->orderBy('created_at', 'DESC')->limit(100)->get()->getResultArray();
+        $estado = $this->request->getGet('estado') === 'atendido' ? 'atendido' : 'nuevo';
+        $filas = db_connect()->table('pedidos')->where('estado', $estado)->orderBy('created_at', 'DESC')->limit(200)->get()->getResultArray();
         return $this->response->setJSON(array_map(static fn ($p) => [
             'id' => (int) $p['id'], 'codigo' => $p['codigo'], 'cliente' => $p['cliente'], 'telefono' => $p['telefono'],
             'nota' => $p['nota'], 'items' => json_decode($p['items'], true) ?: [], 'total' => (float) $p['total'],
@@ -99,8 +100,13 @@ class Pedidos extends BaseController
         if (! in_array($e, ['nuevo', 'atendido', 'cancelado'], true)) {
             return $this->error('Estado no válido.');
         }
-        db_connect()->table('pedidos')->where('id', $id)->update(['estado' => $e]);
-        return $this->lista();
+        $t = db_connect()->table('pedidos');
+        if ($e === 'cancelado') {
+            $t->where('id', $id)->delete();       // los cancelados se eliminan
+        } else {
+            $t->where('id', $id)->update(['estado' => $e]);   // atendido = pasa al historial
+        }
+        return $this->response->setJSON(['ok' => true, 'nuevos' => db_connect()->table('pedidos')->where('estado', 'nuevo')->countAllResults()]);
     }
 
     public function avisos()

@@ -45,6 +45,8 @@ function parsePrecio(t){ const c = String(t ?? "").replace(/[^0-9.,]/g,"").repla
 const meta = p => [p.serie, p.numero, p.color, p.anio].filter(Boolean).map(esc).join(" · ");
 
 function score(p, q){
+  const qc = String(q).replace(/[^0-9A-Za-z-]/g, "");
+  if(qc.length >= 6 && p.codigo && p.codigo === qc) return 4;
   const nq = norm(q); if(!nq) return 0;
   const name = norm(p.nombre), hay = name + " " + norm(p.serie) + " " + norm(p.color);
   if(name === nq) return 3;
@@ -353,9 +355,10 @@ function reemplazar(p){ const i = S.productos.findIndex(x => x.id === p.id); if(
 function openEdit(id){
   const p = byId(id); if(!p) return;
   const panel = openSheet(`
-    ${p.foto ? `<img class="big" src="${esc(p.foto)}" alt=""><button class="btn ghost" id="eCrop" type="button">Recortar foto</button>` : ""}
+    ${p.foto ? `<img class="big zoomable" data-zoom="${esc(p.foto)}" data-zname="${esc(p.nombre)}" src="${esc(p.foto)}" alt=""><button class="btn ghost" id="eCrop" type="button">Recortar foto</button>` : ""}
     <label class="btn ghost" for="eFoto">${p.foto ? "Cambiar foto" : "Agregar foto"}</label><input id="eFoto" type="file" accept="image/*" hidden>
     ${(p.pendiente||!p.nombre) ? `<div class="notice warn"><h3>Falta el nombre</h3><p>Escribe el nombre como aparece en el blister.</p></div>` : ""}
+    <div class="field"><span>Código de barras</span><div class="search"><input id="eCodigo" class="inp" inputmode="numeric" autocomplete="off" value="${esc(p.codigo)}" placeholder="Sin código"><button class="btn ghost scanbtn" id="eScan" type="button">Escanear</button></div></div>
     <label class="field"><span>Nombre</span><input id="eNombre" class="inp big" value="${esc(p.nombre)}"></label>
     <div class="grid2">
       <label class="field"><span>Precio de venta</span><div class="money"><span>$</span><input id="ePrecio" inputmode="decimal" placeholder="0.00" value="${precioDe(p) ?? ""}"></div></label>
@@ -380,7 +383,9 @@ function openEdit(id){
     dueno: ($('input[name="eDueno"]:checked') || {}).value || "V",
     serie: F("eSerie").value.trim(), numero: F("eNumero").value.trim(), color: F("eColor").value.trim(), anio: F("eAnio").value.trim(),
     cantidad: Math.max(0, parseInt(F("eCant").value,10) || 0), notas: F("eNotas").value.trim(),
+    codigo: F("eCodigo").value.trim(),
   });
+  F("eScan").onclick = async () => { const c = await abrirEscaner("Escanea el código de este producto"); if(c){ openEdit(p.id); setTimeout(() => { F("eCodigo").value = c; toast("Código leído. Toca Guardar cambios."); }, 60); } else openEdit(p.id); };
   const guardarFoto = async blob => {
     toast("Guardando foto…");
     try{ const fd = formData(datos()); fd.append("foto", blob, "foto.jpg"); reemplazar(await api("api/productos/" + p.id, { body: fd })); toast("Foto guardada"); setTimeout(() => openEdit(p.id), 200); }
@@ -417,7 +422,7 @@ function openEdit(id){
 }
 
 /* ---------- agregar (admin y vendedores) ---------- */
-const FIELDS = ["fNombre","fPrecio","fSerie","fNumero","fColor","fAnio","fNotas"];
+const FIELDS = ["fCodigo","fNombre","fPrecio","fSerie","fNumero","fColor","fAnio","fNotas"];
 {
   async function onPick(e){
     const file = e.target.files && e.target.files[0]; e.target.value = "";
@@ -477,7 +482,8 @@ async function buscarPorFoto(n){
   n.huella = h;
   const cands = S.productos.filter(p => p.huella && p.huella.length === 16)
     .map(p => ({ p, d: distancia(h, p.huella) })).filter(x => x.d <= PARECIDO).sort((a, b) => a.d - b.d).slice(0, 3);
-  n.parecidos = cands; n.fotoMatch = null;
+  if(n.matchPor === "codigo" && n.fotoMatch) return;   // el código de barras manda
+  n.parecidos = cands; n.fotoMatch = null; n.matchPor = cands.length ? "foto" : null;
   if(cands.length && !n.rechazados.includes(cands[0].p.id) && !F("fNombre").value.trim()) rellenarDesde(n, cands[0].p);
   renderNotices();
 }
@@ -492,7 +498,7 @@ function rellenarDesde(n, p){
 function deshacerRelleno(n){
   const p = byId(n.fotoMatch);
   if(p) n.rechazados.push(p.id);
-  n.fotoMatch = null; n.dupId = null; n.varianteId = null;
+  n.fotoMatch = null; n.dupId = null; n.varianteId = null; n.matchPor = null;
   ["fNombre","fSerie","fNumero","fColor","fAnio","fPrecio"].forEach(f => F(f).value = "");
   renderNotices(); F("fNombre").focus();
 }
@@ -540,12 +546,12 @@ function renderNotices(){
   const out = [];
   const fm = n.fotoMatch && byId(n.fotoMatch);
   if(fm){
-    out.push(`<div class="notice warn"><h3>Reconocí la foto</h3><p>Se parece a un producto que ya tienes; llené sus datos. Revísalos.</p>
+    out.push(`<div class="notice warn"><h3>${n.matchPor === "codigo" ? "Reconocí el código de barras" : "Reconocí la foto"}</h3><p>${n.matchPor === "codigo" ? "Ese código es de" : "Se parece a"} un producto que ya tienes; llené sus datos. Revísalos.</p>
       <div class="match">${thumb(fm)}<div><b>${esc(fm.nombre)}</b><small>${meta(fm) || ""} · existencia ×${cant(fm)}</small></div></div>
       <div class="row"><button type="button" class="btn ghost" id="fmNo">No es este</button></div></div>`);
   } else if(n.parecidos && n.parecidos.length && !F("fNombre").value.trim()){
     const libres = n.parecidos.filter(x => !n.rechazados.includes(x.p.id));
-    if(libres.length) out.push(`<div class="notice warn"><h3>¿Es alguno de estos?</h3>${libres.map(x => `<button type="button" class="match" data-fm="${x.p.id}" style="border:0;width:100%;cursor:pointer;text-align:left">${thumb(x.p)}<div><b>${esc(x.p.nombre)}</b><small>${meta(x.p) || ""}</small></div></button>`).join("")}</div>`);
+    if(libres.length) out.push(`<div class="notice warn"><h3>${n.matchPor === "codigo" ? "Ese código lo tienen varios productos. ¿Es alguno de estos?" : "¿Es alguno de estos?"}</h3>${libres.map(x => `<button type="button" class="match" data-fm="${x.p.id}" style="border:0;width:100%;cursor:pointer;text-align:left">${thumb(x.p)}<div><b>${esc(x.p.nombre)}</b><small>${meta(x.p) || ""}</small></div></button>`).join("")}</div>`);
   }
   const d = n.dupId && byId(n.dupId);
   if(d && n.dupDecision !== "distinto"){
@@ -582,7 +588,7 @@ async function guardarNuevo(sinNombre){
   try{ localStorage.setItem("petusDueno", dueno); }catch(_){}
   const fd = formData({ nombre, precio: F("fPrecio").value, dueno, serie: F("fSerie").value.trim(), numero: F("fNumero").value.trim(),
     color: F("fColor").value.trim(), anio: F("fAnio").value.trim(), cantidad: Math.max(1, parseInt(F("fCant").value,10) || 1),
-    notas: F("fNotas").value.trim(), esHotWheels: F("fHW").value });
+    notas: F("fNotas").value.trim(), esHotWheels: F("fHW").value, codigo: F("fCodigo").value.trim() });
   if(n.blob) fd.append("foto", n.blob, "foto.jpg");
   lockAdd(true); F("addSave").textContent = "Guardando…";
   try{
@@ -609,13 +615,14 @@ function openVenta(id){
   const p = byId(id); if(!p) return;
   const stock = cant(p);
   const panel = openSheet(`
-    ${p.foto ? `<img class="big" src="${esc(p.foto)}" alt="">` : `<div class="noimg big" style="height:160px">${CAR_SVG}</div>`}
+    ${p.foto ? `<img class="big zoomable" data-zoom="${esc(p.foto)}" data-zname="${esc(p.nombre)}" src="${esc(p.foto)}" alt="">` : `<div class="noimg big" style="height:160px">${CAR_SVG}</div>`}
     <div><h2>${esc(p.nombre || "Sin nombre")}</h2><div class="kv">${precioDe(p) != null ? `<span>Precio <b class="price">${fmtPrecio(precioDe(p))}</b></span>` : "<span>Sin precio</span>"}${meta(p) ? `<span>${meta(p)}</span>` : ""}<span>Existencia <b>×${stock}</b></span></div></div>
     <div id="vAsk">
       <p class="q">¿Es este el producto?</p>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="vNo">No, es otro</button><button class="btn primary" id="vYes" ${stock ? "" : "disabled"}>${stock ? "Sí, es este" : "Sin existencias"}</button></div>
     </div>
     <div id="vQty" class="view" hidden>
+      <label class="toggle" hidden><input type="checkbox" id="vCod" checked> Guardar el código escaneado en este producto</label>
       <p class="q">¿Cuántos se lleva?</p>
       <div class="stepper"><button type="button" data-step="-1" aria-label="Menos">−</button><input id="vCant" type="number" min="1" value="1" inputmode="numeric" aria-label="Cantidad"><button type="button" data-step="1" aria-label="Más">+</button></div>
       <p class="lead" id="vLeft"></p>
@@ -636,10 +643,17 @@ function openVenta(id){
   F("vYes").onclick = () => { if(!maxAdd){ toast("Ya agregaste todas las piezas que hay de este producto."); return; } F("vAsk").hidden = true; F("vQty").hidden = false; F("vCant").focus(); F("vCant").select(); };
   F("vOk").onclick = () => {
     const v = Math.min(maxAdd, Math.max(1, parseInt(F("vCant").value,10) || 1));
+    const guardarCod = !!(S.codigoPendiente && !p.codigo && F("vCod") && F("vCod").checked);
     agregarAlCarrito(p.id, v); closeSheet();
     F("venQ").value = ""; renderVentasRes();
-    toast(`Agregado: ${v} × ${p.nombre}. Busca otro producto o registra la venta.`);
+    if(guardarCod) guardarCodigo(p.id, S.codigoPendiente);
+    S.codigoPendiente = null;
+    if(S.escaneando){ toast(`Agregado: ${v} × ${p.nombre}`); setTimeout(escanearParaVender, 400); }
+    else toast(`Agregado: ${v} × ${p.nombre}. Busca otro producto o registra la venta.`);
   };
+  if(F("vCod")) F("vCod").closest("label").hidden = !(S.codigoPendiente && !p.codigo);
+  F("vNo").onclick = () => { closeSheet(); if(S.escaneando) setTimeout(escanearParaVender, 300); else F("venQ").focus(); };
+  F("vBack").onclick = () => { closeSheet(); S.escaneando = false; };
 }
 
 /* ---------- venta actual (carrito) ---------- */
@@ -660,7 +674,7 @@ function renderCarrito(){
   F("tRows").innerHTML = S.carrito.map(x => {
     const p = byId(x.id), pr = precioDe(p), sub = pr != null ? pr * x.cant : null;
     piezas += x.cant; if(sub != null) total += sub; else sinPrecio++;
-    return `<div class="t-row" data-id="${p.id}">${thumb(p)}
+    return `<div class="t-row" data-id="${p.id}"><span class="zoomable" data-zoom="${esc(p.foto || "")}" data-zname="${esc(p.nombre)}">${thumb(p)}</span>
       <div class="t-info"><div class="t-name">${esc(p.nombre || "Sin nombre")}</div>
         <div class="t-line"><div class="stepper"><button type="button" data-tstep="-1" aria-label="Menos">−</button><input type="number" min="1" max="${cant(p)}" value="${x.cant}" inputmode="numeric" aria-label="Cantidad" data-tq><button type="button" data-tstep="1" aria-label="Más">+</button></div><span>× ${pr != null ? fmtPrecio(pr) : "sin precio"}</span></div></div>
       <div class="t-sub">${sub != null ? fmtPrecio(sub) : "—"}<button type="button" class="t-del" data-tdel>Quitar</button></div>
@@ -727,38 +741,46 @@ if(ADMIN){
     };
   };
   F("btnUsuarios").onclick = abrirUsuarios;
-  F("btnPedidos").onclick = abrirPedidos;
+  F("btnPedidos").onclick = () => abrirPedidos("nuevo");
   F("btnAvisos").onclick = abrirAvisos;
 }
 
 /* ---------- pedidos del catálogo (admin) ---------- */
 let pedidos = [];
+let pedTab = "nuevo";
 async function cargarPedidos(){
   if(!ADMIN) return;
-  try{ pedidos = await api("api/pedidos"); }catch(_){ return; }
-  const n = pedidos.filter(p => p.estado === "nuevo").length;
-  F("pedNuevos").hidden = !n; F("pedNuevos").textContent = n;
+  try{ pedidos = await api("api/pedidos?estado=" + pedTab); }catch(_){ return; }
+  if(pedTab === "nuevo"){ const n = pedidos.length; F("pedNuevos").hidden = !n; F("pedNuevos").textContent = n; }
 }
-async function abrirPedidos(){
+async function abrirPedidos(tab){
+  pedTab = tab || "nuevo";
   await cargarPedidos();
   const fmt = new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
   const ESTADOS = { nuevo:"Nuevo", atendido:"Atendido", cancelado:"Cancelado" };
   const pintar = () => {
     const panel = openSheet(`<h2>Pedidos del catálogo</h2>
-      <p class="lead">Los pedidos que hacen tus clientes. Márcalos como atendidos cuando los entregues.</p>
+      <div class="tabs-in"><button class="chip${pedTab === "nuevo" ? " on" : ""}" data-tab="nuevo" type="button">Por atender</button><button class="chip${pedTab === "atendido" ? " on" : ""}" data-tab="atendido" type="button">Historial (atendidos)</button></div>
+      <p class="lead">${pedTab === "nuevo" ? "Márcalos como atendidos cuando los entregues; pasan al historial. Si cancelas uno, se elimina." : "Pedidos ya atendidos."}</p>
       ${pedidos.length ? pedidos.map(p => `<div class="ticket" style="border-width:${p.estado === "nuevo" ? 2 : 1}px;border-color:${p.estado === "nuevo" ? "var(--accent)" : "var(--line)"}" data-id="${p.id}">
         <div class="ticket-head"><h3>${esc(p.codigo)} · ${esc(p.cliente)}</h3><small>${fmt.format(new Date(p.fecha))}</small></div>
         <div class="kv"><span>Tel. <b>${esc(p.telefono)}</b></span><span class="pill">${ESTADOS[p.estado] || p.estado}</span></div>
         ${p.nota ? `<p class="lead" style="font-size:14px">Nota: ${esc(p.nota)}</p>` : ""}
         <div>${p.items.map(it => `<div class="sale"><span><b>${it.cantidad}×</b> ${esc(it.nombre)} <span class="own own-${it.dueno === "L" ? "L" : "V"}" style="width:18px;height:18px;font-size:11px;vertical-align:middle">${it.dueno === "L" ? "L" : "V"}</span></span><span>${it.precio != null ? fmtPrecio(it.precio * it.cantidad) : "a consultar"}</span></div>`).join("")}</div>
         <div class="t-total"><span>Total</span><b style="font-size:24px">${fmtPrecio(p.total)}</b></div>
-        <div class="row">${p.estado !== "atendido" ? '<button class="btn ghost" data-e="atendido" type="button">Marcar atendido</button>' : '<button class="btn ghost" data-e="nuevo" type="button">Volver a nuevo</button>'}${p.estado !== "cancelado" ? '<button class="btn text" data-e="cancelado" type="button">Cancelar</button>' : ""}</div>
-      </div>`).join("") : '<div class="empty"><b>Aún no hay pedidos</b><span>Cuando un cliente envíe un pedido desde el catálogo aparecerá aquí.</span></div>'}
+        <div class="row">${p.estado !== "atendido" ? '<button class="btn ghost" data-e="atendido" type="button">Marcar atendido</button><button class="btn text" data-e="cancelado" type="button">Cancelar y eliminar</button>' : '<button class="btn ghost" data-e="nuevo" type="button">Volver a por atender</button>'}</div>
+      </div>`).join("") : (pedTab === "nuevo" ? '<div class="empty"><b>No hay pedidos por atender</b><span>Cuando un cliente envíe un pedido desde el catálogo aparecerá aquí.</span></div>' : '<div class="empty"><b>Aún no hay pedidos atendidos</b></div>')}
       <button class="btn text" id="pedClose" type="button">Cerrar</button>`);
     F("pedClose").onclick = closeSheet;
+    $$("[data-tab]", panel).forEach(b => b.onclick = () => abrirPedidos(b.dataset.tab));
     $$("[data-e]", panel).forEach(b => b.onclick = async () => {
-      try{ pedidos = await api("api/pedidos/" + b.closest("[data-id]").dataset.id + "/estado", { json: { estado: b.dataset.e } }); const n = pedidos.filter(p => p.estado === "nuevo").length; F("pedNuevos").hidden = !n; F("pedNuevos").textContent = n; pintar(); }
-      catch(e){ toast(errMsg(e)); }
+      if(b.dataset.e === "cancelado" && b.dataset.ok !== "1"){ b.dataset.ok = "1"; b.textContent = "Toca otra vez para eliminar"; return; }
+      try{
+        const r = await api("api/pedidos/" + b.closest("[data-id]").dataset.id + "/estado", { json: { estado: b.dataset.e } });
+        F("pedNuevos").hidden = !r.nuevos; F("pedNuevos").textContent = r.nuevos;
+        toast(b.dataset.e === "atendido" ? "Pedido atendido: pasó al historial" : (b.dataset.e === "cancelado" ? "Pedido cancelado y eliminado" : "Pedido regresado a por atender"));
+        abrirPedidos(pedTab);
+      }catch(e){ toast(errMsg(e)); }
     });
   };
   pintar();
@@ -829,6 +851,128 @@ async function abrirUsuarios(){
   };
   pintar();
 }
+
+/* ---------- escáner de código de barras ----------
+   Usa el lector integrado del navegador (Chrome/Android) y, si no existe (iPhone),
+   la librería ZXing incluida en assets/vendor. Un lector USB/Bluetooth funciona
+   escribiendo el código en el buscador y presionando Enter. */
+const FORMATOS = ["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf"];
+let zxingCarga = null;
+function cargarZXing(){
+  if(window.ZXing) return Promise.resolve();
+  if(!zxingCarga) zxingCarga = new Promise((ok, ko) => { const t = document.createElement("script"); t.src = P.base + "assets/vendor/zxing-0.21.3.min.js"; t.onload = ok; t.onerror = ko; document.head.appendChild(t); });
+  return zxingCarga;
+}
+function abrirEscaner(titulo){
+  return new Promise(resolve => {
+    let fin = false, stream = null, lector = null, raf = 0;
+    const panel = openSheet(`<h2>${esc(titulo || "Escanear código")}</h2>
+      <div class="scan-video"><video id="scV" playsinline muted></video></div>
+      <p class="scan-msg" id="scMsg">Abriendo la cámara…</p>
+      <div class="search"><input id="scManual" class="inp" inputmode="numeric" placeholder="O escribe el código"><button class="btn ghost" id="scOk" type="button">Usar</button></div>
+      <button class="btn text" id="scNo" type="button">Cancelar</button>`);
+    const terminar = codigo => {
+      if(fin) return; fin = true;
+      cancelAnimationFrame(raf);
+      try{ lector && lector.reset(); }catch(_){}
+      try{ stream && stream.getTracks().forEach(t => t.stop()); }catch(_){}
+      if(codigo && navigator.vibrate) try{ navigator.vibrate(80); }catch(_){}
+      closeSheet(); resolve(codigo || null);
+    };
+    F("scNo").onclick = () => terminar(null);
+    F("scOk").onclick = () => { const c = F("scManual").value.replace(/[^0-9A-Za-z-]/g, ""); if(c) terminar(c); };
+    F("scManual").addEventListener("keydown", e => { if(e.key === "Enter") F("scOk").click(); });
+    F("sheet").addEventListener("click", function off(e){ if(e.target.id === "sheet"){ F("sheet").removeEventListener("click", off); terminar(null); } });
+    const video = F("scV"), msg = F("scMsg");
+    (async () => {
+      try{
+        if("BarcodeDetector" in window){
+          const soportados = await window.BarcodeDetector.getSupportedFormats().catch(() => []);
+          const fmts = FORMATOS.filter(f => soportados.includes(f));
+          if(fmts.length){
+            const det = new window.BarcodeDetector({ formats: fmts });
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+            if(fin){ stream.getTracks().forEach(t => t.stop()); return; }
+            video.srcObject = stream; await video.play();
+            msg.textContent = "Apunta al código de barras";
+            const ciclo = async () => {
+              if(fin) return;
+              try{ const r = await det.detect(video); if(r && r.length){ terminar(r[0].rawValue); return; } }catch(_){}
+              raf = requestAnimationFrame(ciclo);
+            };
+            ciclo(); return;
+          }
+        }
+        await cargarZXing();
+        if(fin) return;
+        lector = new window.ZXing.BrowserMultiFormatReader();
+        msg.textContent = "Apunta al código de barras";
+        await lector.decodeFromConstraints({ video: { facingMode: "environment" } }, video, (res) => { if(res) terminar(res.getText()); });
+      }catch(e){
+        msg.textContent = "No pude usar la cámara. Revisa el permiso de cámara del navegador o escribe el código.";
+      }
+    })();
+  });
+}
+function porCodigo(c){ return c ? S.productos.filter(p => p.codigo && p.codigo === c) : []; }
+async function guardarCodigo(id, codigo){
+  try{ reemplazar(await api("api/productos/" + id + "/codigo", { json: { codigo } })); toast("Código guardado en el producto."); }
+  catch(e){ toast(errMsg(e)); }
+}
+// Vender: escanear → confirmar → agregar → volver a escanear (para varios seguidos)
+async function escanearParaVender(){
+  S.escaneando = true;
+  const c = await abrirEscaner("Escanear para vender");
+  if(!c){ S.escaneando = false; return; }
+  venderPorCodigo(c);
+}
+function venderPorCodigo(c){
+  const todos = porCodigo(c), conStock = todos.filter(p => cant(p) > 0);
+  if(conStock.length === 1){ S.codigoPendiente = null; openVenta(conStock[0].id); return; }
+  S.escaneando = false;
+  if(conStock.length > 1){ F("venQ").value = c; renderVentasRes(); toast("Ese código lo tienen varios productos: elige el correcto."); return; }
+  if(todos.length){ toast("Ese producto ya no tiene existencias."); return; }
+  S.codigoPendiente = c;
+  F("venQ").value = ""; renderVentasRes(); F("venQ").focus();
+  toast("Ese código no está registrado. Búscalo por nombre; al elegirlo puedes guardarle el código.");
+}
+F("venScan").onclick = escanearParaVender;
+// lector USB/Bluetooth: escribe el código y manda Enter
+F("venQ").addEventListener("keydown", e => {
+  if(e.key !== "Enter") return;
+  const c = F("venQ").value.replace(/[^0-9A-Za-z-]/g, "");
+  if(c.length >= 6 && /^\d+$/.test(c)){ e.preventDefault(); F("venQ").value = ""; venderPorCodigo(c); }
+});
+// Agregar: escanear o teclear el código → si ya existe, rellena
+function revisarCodigoNuevo(){
+  const n = S.nuevo; if(!n) return;
+  const c = F("fCodigo").value.replace(/[^0-9A-Za-z-]/g, "");
+  if(c.length < 6) return;
+  const m = porCodigo(c);
+  if(!m.length){ if(n.matchPor === "codigo"){ n.matchPor = null; n.parecidos = []; renderNotices(); } return; }
+  n.matchPor = "codigo"; n.parecidos = m.map(p => ({ p, d: 0 }));
+  if(m.length === 1 && !F("fNombre").value.trim()) rellenarDesde(n, m[0]);
+  renderNotices();
+}
+F("fScan").onclick = async () => { const c = await abrirEscaner("Escanea el código del producto"); if(c){ F("fCodigo").value = c; revisarCodigoNuevo(); } };
+F("fCodigo").addEventListener("change", revisarCodigoNuevo);
+F("fCodigo").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); revisarCodigoNuevo(); F("fNombre").focus(); } });
+
+/* ---------- vista previa de fotos ---------- */
+function verFoto(url, nombre){
+  if(!url) return;
+  const box = document.createElement("div");
+  box.className = "lightbox"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Foto del producto");
+  box.innerHTML = `<button type="button" aria-label="Cerrar">✕</button><img src="${esc(url)}" alt=""><p>${esc(nombre || "")}</p>`;
+  const cerrar = () => { box.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = e => { if(e.key === "Escape") cerrar(); };
+  box.onclick = cerrar; document.addEventListener("keydown", tecla);
+  document.body.appendChild(box);
+}
+document.addEventListener("click", e => {
+  const z = e.target.closest("[data-zoom]");
+  if(z && z.dataset.zoom){ e.preventDefault(); e.stopPropagation(); verFoto(z.dataset.zoom, z.dataset.zname); }
+}, true);
 
 /* ---------- inicio ---------- */
 route(); medirCabecera();

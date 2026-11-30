@@ -20,6 +20,11 @@ Pensada para **https://bixosdement.com/inventario-hotwheels/**.
   **Historial de ventas por día** con el total de cada día y el detalle de cada jornada.
 - **Vendedores** también pueden **agregar productos** (no editarlos ni borrarlos).
 - **Pedidos del catálogo**: los clientes arman su pedido y te llega por Telegram/correo/WhatsApp.
+  Los atendidos pasan al historial; los cancelados se eliminan.
+- **Código de barras**: con la cámara del celular (lector del navegador o ZXing incluido en
+  `public/assets/vendor`, licencia Apache 2.0) o con un lector USB/Bluetooth. Al agregar, si el
+  código ya existe rellena los datos; al vender, escanear → confirmar → agregar, en cadena.
+- **Vista previa**: tocar la foto abre la imagen en grande (catálogo y panel).
 - **Usuarios**: tú eres administrador; los vendedores (Jonathan, María Guadalupe) entran con
   su usuario y contraseña y solo ven Vender y el Catálogo.
 - **Importar** el inventario de la app de claude.ai (botón "Exportar para mi sitio (ZIP)").

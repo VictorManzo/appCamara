@@ -24,6 +24,12 @@ $json = json_encode(['productos' => $datos, 'contacto' => $contacto, 'fecha' => 
 .petus-cat .hacer{width:100%;background:#15181c;color:#fff;min-height:50px;font-size:17px}
 .petus-cat .hacer.on{background:var(--surface);color:var(--ink);border:2px solid #15181c}
 .petus-cat .nuevo{position:absolute;right:8px;top:8px;z-index:1;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#17804a;color:#fff;font-family:var(--f-display);font-weight:700;font-size:18px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.petus-cat .bubble[data-zoom]:not([data-zoom=""]){cursor:zoom-in}
+.petus-zoom{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));cursor:zoom-out;font-family:"Barlow",system-ui,sans-serif}
+.petus-zoom img{max-width:100%;max-height:76vh;object-fit:contain;border-radius:10px;background:#fff}
+.petus-zoom p{color:#fff;margin:0;text-align:center;font-weight:600;font-size:17px}
+.petus-zoom b{color:#ffb21a;font-family:"Barlow Condensed",sans-serif;font-size:26px}
+.petus-zoom button{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:14px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:22px;cursor:pointer}
 .petus-cat .legal{text-align:center;font-size:13px;margin:0}
 .petus-cat .legal a{color:var(--muted)}
 .petus-cat .inp{flex:1;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;min-height:48px}
@@ -173,7 +179,7 @@ $json = json_encode(['productos' => $datos, 'contacto' => $contacto, 'fecha' => 
   function card(p){
     var pr = precio(p), off = desc(p), st = p.cantidad;
     return '<article class="bl"><div class="band"><span>' + esc(p.serie || (p.hw ? 'Hot Wheels' : 'Coleccionable')) + '</span>' + (p.numero ? '<span class="num">' + esc(p.numero) + '</span>' : '') + '</div>' +
-      '<div class="bubble">' + (off ? '<span class="off">-' + off + '%</span>' : '') + (esNuevo(p) ? '<span class="nuevo" title="Nuevo">N</span>' : '') + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.nombre) + '" loading="lazy" decoding="async" width="420" height="420">' : CAR) + '</div>' +
+      '<div class="bubble" data-zoom="' + esc(p.foto || p.img || '') + '" data-zname="' + esc(p.nombre) + '" data-zprecio="' + (pr != null ? esc(fmt(pr)) : '') + '">' + (off ? '<span class="off">-' + off + '%</span>' : '') + (esNuevo(p) ? '<span class="nuevo" title="Nuevo">N</span>' : '') + (p.img ? '<img src="' + esc(p.img) + '" alt="' + esc(p.nombre) + '" loading="lazy" decoding="async" width="420" height="420">' : CAR) + '</div>' +
       '<div class="body"><div class="name">' + esc(p.nombre) + '</div>' + ([p.color, p.anio].filter(Boolean).length ? '<div class="meta">' + [p.color, p.anio].filter(Boolean).map(esc).join(' · ') + '</div>' : '') +
       '<div class="foot">' + (pr != null ? '<span>' + (antes(p) ? '<span class="was">' + fmt(antes(p)) + '</span>' : '') + '<span class="tag"><b>' + fmt(pr) + '</b></span></span>' : '<span class="tag ask"><b>Precio a consultar</b></span>') +
       '<span class="stock">' + (st === 1 ? 'Última pieza' : st + ' disponibles') + '</span></div>' +
@@ -230,6 +236,15 @@ $json = json_encode(['productos' => $datos, 'contacto' => $contacto, 'fecha' => 
     var box = root.querySelector('.buy[data-id="' + id + '"]'); if(box) box.innerHTML = botonCompra(p);
   }
   root.querySelector('.grid').addEventListener('click', function(e){
+    var z = e.target.closest('[data-zoom]');
+    if(z && z.dataset.zoom){
+      var box = document.createElement('div'); box.className = 'petus-zoom'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Foto del producto');
+      box.innerHTML = '<button type="button" aria-label="Cerrar">✕</button><img src="' + esc(z.dataset.zoom) + '" alt=""><p>' + esc(z.dataset.zname) + '</p>' + (z.dataset.zprecio ? '<b>' + esc(z.dataset.zprecio) + '</b>' : '');
+      var fuera = function(){ box.remove(); document.removeEventListener('keydown', tecla); };
+      var tecla = function(ev){ if(ev.key === 'Escape') fuera(); };
+      box.onclick = fuera; document.addEventListener('keydown', tecla); document.body.appendChild(box);
+      return;
+    }
     var b = e.target.closest('[data-act]'); if(!b) return;
     var id = b.closest('.buy').dataset.id;
     cambiar(id, b.dataset.act === 'menos' ? -1 : 1);

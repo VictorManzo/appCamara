@@ -20,7 +20,7 @@ class Esquema
             $db = db_connect();
             if ($db->tableExists('usuarios') && (! $db->tableExists('pedidos') || ! $db->tableExists('jornadas')
                 || ! $db->fieldExists('huella', 'productos') || ! $db->fieldExists('dueno', 'ventas')
-                || ! $db->fieldExists('aviso_aceptado', 'pedidos'))) {
+                || ! $db->fieldExists('aviso_aceptado', 'pedidos') || ! $db->fieldExists('codigo', 'productos'))) {
                 service('migrations')->setNamespace('App')->latest();
             }
         } catch (\Throwable $e) {

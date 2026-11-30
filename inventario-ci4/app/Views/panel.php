@@ -69,6 +69,7 @@
       <div class="preview" id="addPrev"><img id="addImg" alt="Foto del producto"><button type="button" class="btn ghost" id="addRetake">Cambiar foto</button></div>
       <div class="cropbar" id="cropBar" hidden><span id="cropTxt"></span><button type="button" class="btn ghost" id="cropAdj">Recortar al producto</button><button type="button" class="btn text" id="cropFull">Usar foto completa</button></div>
       <div id="addNotices" class="view"></div>
+      <div class="field"><span>Código de barras</span><div class="search"><input id="fCodigo" class="inp" inputmode="numeric" autocomplete="off" placeholder="Escanéalo o escríbelo"><button class="btn ghost scanbtn" id="fScan" type="button" aria-label="Escanear código de barras"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>Escanear</button></div></div>
       <label class="field"><span>Nombre</span><input id="fNombre" class="inp big" placeholder="Nombre como aparece en el blister"></label>
       <label class="field"><span>Precio de venta por pieza</span><div class="money"><span>$</span><input id="fPrecio" inputmode="decimal" placeholder="0.00" aria-label="Precio en pesos"></div></label>
       <div class="field"><span>Dueño</span><div class="owner-pick" role="radiogroup"><label><input type="radio" name="fDueno" value="V" checked><span class="own own-V">V</span>Victor</label><label><input type="radio" name="fDueno" value="L"><span class="own own-L">L</span>Lupita</label></div></div>
@@ -100,7 +101,8 @@
       <p class="jor-strip" id="jorStrip" hidden></p>
     </div>
     <div class="search stick">
-      <input id="venQ" class="inp big" type="search" placeholder="Nombre del carrito" autocomplete="off">
+      <input id="venQ" class="inp big" type="search" placeholder="Nombre o código" autocomplete="off" enterkeyhint="search">
+      <button class="btn primary scanbtn" id="venScan" type="button" aria-label="Escanear código de barras"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></button>
     </div>
     <div id="venRes" class="list"></div>
     <div id="venNone" class="empty" hidden>
@@ -155,6 +157,6 @@ window.PETUS = <?= json_encode([
     'aviso'    => $aviso,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 </script>
-<script src="<?= base_url('assets/panel.js') ?>?v=5"></script>
+<script src="<?= base_url('assets/panel.js') ?>?v=6"></script>
 </body>
 </html>
