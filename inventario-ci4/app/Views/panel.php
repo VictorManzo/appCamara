@@ -162,6 +162,6 @@ window.PETUS = <?= json_encode([
     'aviso'    => $aviso,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 </script>
-<script src="<?= base_url('assets/panel.js') ?>?v=8"></script>
+<script src="<?= base_url('assets/panel.js') ?>?v=9"></script>
 </body>
 </html>

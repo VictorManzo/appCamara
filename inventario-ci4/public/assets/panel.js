@@ -59,7 +59,7 @@ const meta = p => [p.serie, p.numero, p.color, p.anio].filter(Boolean).map(esc).
 
 function score(p, q){
   const qc = String(q).replace(/[^0-9A-Za-z-]/g, "");
-  if(qc.length >= 6 && p.codigo && p.codigo === qc) return 4;
+  if(qc.length >= 6 && p.codigo && codNorm(p.codigo) === codNorm(qc)) return 4;
   const nq = norm(q); if(!nq) return 0;
   const name = norm(p.nombre), hay = name + " " + norm(p.serie) + " " + norm(p.color);
   if(name === nq) return 3;
@@ -938,7 +938,13 @@ function abrirEscaner(titulo){
     })();
   });
 }
-function porCodigo(c){ return c ? S.productos.filter(p => p.codigo && p.codigo === c) : []; }
+// El mismo código puede leerse con o sin ceros al inicio (UPC-A de 12 dígitos = EAN-13 con un 0),
+// y algunos lectores agregan espacios o guiones: se comparan sin esas diferencias.
+function codNorm(c){
+  const s = String(c ?? "").trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+  return /^\d+$/.test(s) ? (s.replace(/^0+/, "") || "0") : s;
+}
+function porCodigo(c){ const k = codNorm(c); return k ? S.productos.filter(p => p.codigo && codNorm(p.codigo) === k) : []; }
 async function guardarCodigo(id, codigo){
   try{ reemplazar(await api("api/productos/" + id + "/codigo", { json: { codigo } })); toast("Código guardado en el producto."); }
   catch(e){ toast(errMsg(e)); }
@@ -950,15 +956,17 @@ async function escanearParaVender(){
   if(!c){ S.escaneando = false; return; }
   venderPorCodigo(c);
 }
-function venderPorCodigo(c){
+async function venderPorCodigo(c, recargado){
   const todos = porCodigo(c), conStock = todos.filter(p => cant(p) > 0);
+  // si no lo encuentra, puede que el código se haya registrado en otro celular: se recarga la lista una vez
+  if(!todos.length && !recargado){ await cargarProductos(); return venderPorCodigo(c, true); }
   if(conStock.length === 1){ S.codigoPendiente = null; openVenta(conStock[0].id); return; }
   S.escaneando = false;
   if(conStock.length > 1){ F("venQ").value = c; renderVentasRes(); toast("Ese código lo tienen varios productos: elige el correcto."); return; }
   if(todos.length){ toast("Ese producto ya no tiene existencias."); return; }
   S.codigoPendiente = c;
   F("venQ").value = ""; renderVentasRes(); F("venQ").focus();
-  toast("Ese código no está registrado. Búscalo por nombre; al elegirlo puedes guardarle el código.");
+  toast(`El código ${c} no está registrado. Búscalo por nombre; al elegirlo puedes guardarle el código.`);
 }
 F("venScan").onclick = escanearParaVender;
 // lector USB/Bluetooth: escribe el código y manda Enter
